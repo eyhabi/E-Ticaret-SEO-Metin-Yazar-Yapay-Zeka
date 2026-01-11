@@ -13,9 +13,9 @@ if api_key:
     try:
         genai.configure(api_key=api_key)
         
-        # Kullanılabilir modelleri otomatik listeleme veya doğrudan en güncelini seçme
-        # 'gemini-1.5-flash' yerine bazen sadece 'gemini-1.5-flash-latest' gerekebilir
-        model = genai.GenerativeModel('gemini-1.5-flash')
+        # Hata veren satırı bu 'latest' versiyonu ile değiştiriyoruz
+        # Bu, sunucudaki en güncel ve erişilebilir flash modelini seçer
+        model = genai.GenerativeModel('gemini-1.5-flash-latest')
 
         uploaded_file = st.file_uploader("Ürün fotoğrafını buraya yükleyin...", type=["jpg", "jpeg", "png", "webp"])
 
@@ -24,19 +24,18 @@ if api_key:
             st.image(image, caption='Analiz Edilen Ürün', width=300)
             
             if st.button("SEO ve Satış Metinlerini Oluştur"):
-                with st.spinner('Analiz ediliyor ve metinler yazılıyor...'):
-                    prompt = """
-                    Yüklenen görseli analiz et ve şu formatta Türkçe çıktı üret:
-                    1. SEO TITLE, 2. META DESCRIPTION, 3. IMAGE ALT TEXTS, 
-                    4. DÖNÜŞÜM ODAKLI ÜRÜN METNİ (FAB MODELİ), 
-                    5. REKLAM & PAZARLAMA KANCALARI.
-                    Profesyonel ve ikna edici bir dil kullan.
-                    """
-                    # Hata ayıklama için try-except bloğu
+                with st.spinner('Analiz ediliyor...'):
+                    # Görsel analizi için sistem komutu
+                    prompt = "Bu bir e-ticaret ürünüdür. Lütfen bu ürünü analiz et ve profesyonel, SEO uyumlu bir ürün başlığı, meta açıklaması ve FAB modeli satış metni oluştur. Dili Türkçe olsun."
+                    
                     response = model.generate_content([prompt, image])
                     st.markdown("---")
+                    st.success("Analiz Tamamlandı!")
                     st.markdown(response.text)
+                    
     except Exception as e:
-        st.error(f"Bir hata oluştu: {e}")
+        # Hata mesajını daha detaylı görmenizi sağlar
+        st.error(f"Teknik bir sorun oluştu: {e}")
+        st.info("İpucu: Eğer model hala bulunamadı diyorsa, API Key'inizin Gemini 1.5 Flash erişimine açık olduğundan emin olun.")
 else:
     st.info("Lütfen sol taraftaki menüye API anahtarınızı girerek başlayın.")
