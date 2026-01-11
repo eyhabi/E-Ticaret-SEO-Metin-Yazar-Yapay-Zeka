@@ -11,7 +11,7 @@ api_key = st.sidebar.text_input("AIzaSyBWjwgudpCUCw3jYGo0k_ELvbX0mbTWLlA", type=
 
 if api_key:
     genai.configure(api_key=api_key)
-    model = genai.GenerativeModel('gemini-1.5-flash') # Hızlı ve ekonomik model
+   model = genai.GenerativeModel(model_name="models/gemini-1.5-flash") # Hızlı ve ekonomik model
 
     uploaded_file = st.file_uploader("Ürün fotoğrafını buraya yükleyin...", type=["jpg", "jpeg", "png", "webp"])
 
