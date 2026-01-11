@@ -7,7 +7,7 @@ st.set_page_config(page_title="E-Com SEO Master", layout="wide")
 st.title("🚀 E-Com SEO & Satış Makinesi")
 
 # API Anahtarı Girişi (Buraya kendi anahtarınızı da gömebilirsiniz)
-api_key = st.sidebar.text_input("Gemini API Key", type="password")
+api_key = st.sidebar.text_input("AIzaSyBWjwgudpCUCw3jYGo0k_ELvbX0mbTWLlA", type="password")
 
 if api_key:
     genai.configure(api_key=api_key)
