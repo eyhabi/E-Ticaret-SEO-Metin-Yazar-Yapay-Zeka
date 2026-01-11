@@ -1,0 +1,7 @@
+{
+  "name": "E-Ticaret SEO Metin Yazarı Yapay Zeka",
+  "description": "Profesyonel ürün fotoğrafı analizi, SEO başlıkları ve satış odaklı metin yazarlığı aracı.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
