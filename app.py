@@ -13,29 +13,43 @@ if api_key:
     try:
         genai.configure(api_key=api_key)
         
-        # Hata veren satırı bu 'latest' versiyonu ile değiştiriyoruz
-        # Bu, sunucudaki en güncel ve erişilebilir flash modelini seçer
-        model = genai.GenerativeModel('gemini-1.5-flash-latest')
-
-        uploaded_file = st.file_uploader("Ürün fotoğrafını buraya yükleyin...", type=["jpg", "jpeg", "png", "webp"])
-
-        if uploaded_file is not None:
-            image = Image.open(uploaded_file)
-            st.image(image, caption='Analiz Edilen Ürün', width=300)
+        # AKTİF MODELLERİ LİSTELE VE UYGUN OLANI SEÇ
+        with st.spinner("Kullanılabilir modeller kontrol ediliyor..."):
+            available_models = [m.name for m in genai.list_models() if 'generateContent' in m.supported_generation_methods]
             
-            if st.button("SEO ve Satış Metinlerini Oluştur"):
-                with st.spinner('Analiz ediliyor...'):
-                    # Görsel analizi için sistem komutu
-                    prompt = "Bu bir e-ticaret ürünüdür. Lütfen bu ürünü analiz et ve profesyonel, SEO uyumlu bir ürün başlığı, meta açıklaması ve FAB modeli satış metni oluştur. Dili Türkçe olsun."
-                    
-                    response = model.generate_content([prompt, image])
-                    st.markdown("---")
-                    st.success("Analiz Tamamlandı!")
-                    st.markdown(response.text)
-                    
+            # Öncelik sırasına göre en iyi modeli seçelim
+            target_models = ['models/gemini-1.5-flash', 'models/gemini-1.5-flash-latest', 'models/gemini-pro-vision']
+            selected_model = None
+            
+            for target in target_models:
+                if target in available_models:
+                    selected_model = target
+                    break
+            
+            if not selected_model and available_models:
+                selected_model = available_models[0] # Hiçbiri yoksa ilk bulduğunu al
+        
+        if selected_model:
+            st.sidebar.success(f"Aktif Model: {selected_model}")
+            model = genai.GenerativeModel(selected_model)
+
+            uploaded_file = st.file_uploader("Ürün fotoğrafını buraya yükleyin...", type=["jpg", "jpeg", "png", "webp"])
+
+            if uploaded_file is not None:
+                image = Image.open(uploaded_file)
+                st.image(image, caption='Analiz Edilen Ürün', width=300)
+                
+                if st.button("SEO ve Satış Metinlerini Oluştur"):
+                    with st.spinner('Analiz ediliyor...'):
+                        prompt = "Bu bir e-ticaret ürünüdür. Lütfen bu ürünü analiz et ve profesyonel, SEO uyumlu bir ürün başlığı, meta açıklaması ve FAB modeli satış metni oluştur. Dili Türkçe olsun."
+                        response = model.generate_content([prompt, image])
+                        st.markdown("---")
+                        st.success("Analiz Tamamlandı!")
+                        st.markdown(response.text)
+        else:
+            st.error("Hesabınızda kullanılabilir model bulunamadı. Lütfen API anahtarınızı kontrol edin.")
+            
     except Exception as e:
-        # Hata mesajını daha detaylı görmenizi sağlar
         st.error(f"Teknik bir sorun oluştu: {e}")
-        st.info("İpucu: Eğer model hala bulunamadı diyorsa, API Key'inizin Gemini 1.5 Flash erişimine açık olduğundan emin olun.")
 else:
     st.info("Lütfen sol taraftaki menüye API anahtarınızı girerek başlayın.")
