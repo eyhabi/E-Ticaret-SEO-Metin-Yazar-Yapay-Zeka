@@ -6,12 +6,13 @@ from PIL import Image
 st.set_page_config(page_title="E-Com SEO Master", layout="wide")
 st.title("🚀 E-Com SEO & Satış Makinesi")
 
-# API Anahtarı Girişi (Buraya kendi anahtarınızı da gömebilirsiniz)
-api_key = st.sidebar.text_input("AIzaSyBWjwgudpCUCw3jYGo0k_ELvbX0mbTWLlA", type="password")
+# API Anahtarı Girişi
+api_key = st.sidebar.text_input("Gemini API Key", type="password")
 
 if api_key:
     genai.configure(api_key=api_key)
-   model = genai.GenerativeModel(model_name="models/gemini-1.5-flash") # Hızlı ve ekonomik model
+    # Model tanımlama - Boşluklara dikkat edildi
+    model = genai.GenerativeModel(model_name="models/gemini-1.5-flash")
 
     uploaded_file = st.file_uploader("Ürün fotoğrafını buraya yükleyin...", type=["jpg", "jpeg", "png", "webp"])
 
@@ -21,9 +22,8 @@ if api_key:
         
         if st.button("SEO ve Satış Metinlerini Oluştur"):
             with st.spinner('Analiz ediliyor ve metinler yazılıyor...'):
-                # Sizin sistem talimatınız (Prompt)
                 prompt = """
-                Yüklenen görseli analiz et ve şu formatta çıktı üret:
+                Yüklenen görseli analiz et ve şu formatta Türkçe çıktı üret:
                 1. SEO TITLE, 2. META DESCRIPTION, 3. IMAGE ALT TEXTS, 
                 4. DÖNÜŞÜM ODAKLI ÜRÜN METNİ (FAB MODELİ), 
                 5. REKLAM & PAZARLAMA KANCALARI.
@@ -33,4 +33,4 @@ if api_key:
                 st.markdown("---")
                 st.markdown(response.text)
 else:
-    st.info("Lütfen sol tarafa API anahtarınızı girerek başlayın.")
+    st.info("Lütfen sol taraftaki menüye API anahtarınızı girerek başlayın.")
