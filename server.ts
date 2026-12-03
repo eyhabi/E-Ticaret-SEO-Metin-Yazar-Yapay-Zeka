@@ -27,10 +27,11 @@ const MAX_BASE64_LENGTH = 15 * 1024 * 1024; // ~11MB raw image limit
 let cachedClient: { apiKey: string; ai: GoogleGenAI } | null = null;
 
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const rawKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
+  const apiKey = rawKey?.trim();
   if (!apiKey || apiKey === "PLACEHOLDER_API_KEY") {
     throw Object.assign(
-      new Error("Sunucu yapılandırmasında geçerli bir GEMINI_API_KEY bulunamadı. Lütfen Settings > Secrets panelinden API anahtarınızı kontrol edin."),
+      new Error("Sunucu yapılandırmasında geçerli bir GEMINI_API_KEY bulunamadı. Lütfen Environment Variables / Settings > Secrets panelinden API anahtarınızı ekleyin."),
       { statusCode: 500 }
     );
   }
@@ -117,6 +118,15 @@ function parseAnalyzeBody(body: unknown): {
   };
 }
 
+function isRetryableError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const anyErr = err as { statusCode?: number; status?: number; message?: string };
+  const status = anyErr.statusCode ?? anyErr.status;
+  if (status === 503 || status === 502 || status === 504) return true;
+  const msg = anyErr.message ?? "";
+  return msg.includes("UNAVAILABLE") || msg.includes("503") || msg.includes("high demand");
+}
+
 async function analyzeWithGemini(
   mimeType: string,
   imageData: string,
@@ -141,18 +151,23 @@ ${audienceInstruction}
 ${focusInstruction}
 Tüm alanları eksiksiz doldur. JSON formatında yanıt ver.`;
 
-  const response: GenerateContentResponse = await ai.models.generateContent({
-    model: MODEL_NAME,
-    contents: {
-      parts: [
-        {
-          inlineData: {
-            data: imageData,
-            mimeType,
-          },
-        },
-        {
-          text: `Bu ürünü analiz et ve şu formatta bir SEO raporu sun:
+  let response: GenerateContentResponse | null = null;
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                data: imageData,
+                mimeType,
+              },
+            },
+            {
+              text: `Bu ürünü analiz et ve şu formatta bir SEO raporu sun:
             {
               "seoTitle": "SEO Başlığı (Örn: Marka X | Ürün Adı | Anahtar Kelime)",
               "metaDescription": "Meta Açıklama (Max 160 karakter)",
@@ -171,62 +186,76 @@ Tüm alanları eksiksiz doldur. JSON formatında yanıt ver.`;
               },
               "improvementSuggestions": ["Öneri 1", "Öneri 2", "Öneri 3"]
             }`,
+            },
+          ],
         },
-      ],
-    },
-    config: {
-      systemInstruction,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          seoTitle: { type: Type.STRING },
-          metaDescription: { type: Type.STRING },
-          imageAltTexts: { type: Type.ARRAY, items: { type: Type.STRING } },
-          productText: {
+        config: {
+          systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: {
             type: Type.OBJECT,
             properties: {
-              h1Title: { type: Type.STRING },
-              bodyText: { type: Type.STRING },
-              bulletPoints: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    feature: { type: Type.STRING },
-                    benefit: { type: Type.STRING },
+              seoTitle: { type: Type.STRING },
+              metaDescription: { type: Type.STRING },
+              imageAltTexts: { type: Type.ARRAY, items: { type: Type.STRING } },
+              productText: {
+                type: Type.OBJECT,
+                properties: {
+                  h1Title: { type: Type.STRING },
+                  bodyText: { type: Type.STRING },
+                  bulletPoints: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        feature: { type: Type.STRING },
+                        benefit: { type: Type.STRING },
+                      },
+                      required: ["feature", "benefit"],
+                    },
                   },
-                  required: ["feature", "benefit"],
                 },
+                required: ["h1Title", "bodyText", "bulletPoints"],
+              },
+              marketingHooks: {
+                type: Type.OBJECT,
+                properties: {
+                  scarcityUrgency: { type: Type.STRING },
+                  problemSolution: { type: Type.STRING },
+                  socialMediaCopy: { type: Type.STRING },
+                },
+                required: ["scarcityUrgency", "problemSolution", "socialMediaCopy"],
+              },
+              improvementSuggestions: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
               },
             },
-            required: ["h1Title", "bodyText", "bulletPoints"],
-          },
-          marketingHooks: {
-            type: Type.OBJECT,
-            properties: {
-              scarcityUrgency: { type: Type.STRING },
-              problemSolution: { type: Type.STRING },
-              socialMediaCopy: { type: Type.STRING },
-            },
-            required: ["scarcityUrgency", "problemSolution", "socialMediaCopy"],
-          },
-          improvementSuggestions: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
+            required: [
+              "seoTitle",
+              "metaDescription",
+              "imageAltTexts",
+              "productText",
+              "marketingHooks",
+              "improvementSuggestions",
+            ],
           },
         },
-        required: [
-          "seoTitle",
-          "metaDescription",
-          "imageAltTexts",
-          "productText",
-          "marketingHooks",
-          "improvementSuggestions",
-        ],
-      },
-    },
-  });
+      });
+      break;
+    } catch (err) {
+      lastError = err;
+      if (attempt < 2 && isRetryableError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (!response) {
+    throw lastError ?? new Error("Yapay zeka servisinden yanıt alınamadı.");
+  }
 
   const text = response.text?.trim();
   if (!text) {
@@ -245,23 +274,38 @@ function getHttpErrorDetails(err: unknown): { status: number; message: string } 
         : typeof anyErr.status === "number"
           ? anyErr.status
           : 500;
+    const msg = anyErr.message ?? "";
 
-    if (status === 403 || anyErr.message?.includes("PERMISSION_DENIED")) {
+    if (status === 400 && msg.includes("API_KEY_INVALID")) {
       return {
-        status: 403,
-        message: "API anahtarı yetkisi reddedildi. Lütfen Settings > Secrets panelinden API anahtarınızı kontrol edin.",
+        status: 400,
+        message: "API anahtarı geçersiz. Lütfen GEMINI_API_KEY değerini kontrol edin.",
       };
     }
 
-    if (status === 429 || anyErr.message?.includes("RESOURCE_EXHAUSTED")) {
+    if (status === 403 || msg.includes("PERMISSION_DENIED")) {
+      return {
+        status: 403,
+        message: "API anahtarı yetkisi reddedildi. Lütfen Environment Variables / Settings > Secrets panelinden API anahtarınızı kontrol edin.",
+      };
+    }
+
+    if (status === 429 || msg.includes("RESOURCE_EXHAUSTED")) {
       return {
         status: 429,
         message: "Kullanım kotası aşıldı. Lütfen biraz sonra tekrar deneyin.",
       };
     }
 
-    if (anyErr.message) {
-      return { status, message: anyErr.message };
+    if (status === 503 || msg.includes("UNAVAILABLE") || msg.includes("high demand")) {
+      return {
+        status: 503,
+        message: "Yapay zeka servisi şu anda yoğun. Lütfen birkaç saniye sonra tekrar deneyin.",
+      };
+    }
+
+    if (msg) {
+      return { status, message: msg };
     }
   }
 
