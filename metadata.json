@@ -3,5 +3,8 @@
   "description": "Profesyonel ürün fotoğrafı analizi, SEO başlıkları ve satış odaklı metin yazarlığı aracı.",
   "requestFramePermissions": [
     "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]
 }
